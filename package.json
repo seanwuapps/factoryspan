@@ -1,0 +1,17 @@
+{
+  "name": "factoryspan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Factory Span software delivery engine",
+  "type": "module",
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "bin": {
+    "factoryspan": "./bin/factoryspan.mjs"
+  },
+  "scripts": {
+    "start": "node bin/factoryspan.mjs serve",
+    "test": "node --test"
+  }
+}
