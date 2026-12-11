@@ -1,17 +1,31 @@
 {
-  "name": "factoryspan",
+  "name": "spinningcogs",
   "version": "0.1.0",
   "private": true,
-  "description": "The Factory Span software delivery engine",
+  "description": "The SpinningCogs software delivery engine",
   "type": "module",
   "engines": {
     "node": ">=24.2.0"
   },
   "bin": {
+    "spinningcogs": "./bin/spinningcogs.mjs",
     "factoryspan": "./bin/factoryspan.mjs"
   },
+  "files": [
+    "bin/",
+    "dist/",
+    "templates/",
+    ".env.example"
+  ],
   "scripts": {
-    "start": "node bin/factoryspan.mjs serve",
-    "test": "node --test"
+    "start": "node bin/spinningcogs.mjs serve",
+    "test": "node --test",
+    "typecheck": "tsc",
+    "build": "tsc --noEmit false",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.3"
   }
 }

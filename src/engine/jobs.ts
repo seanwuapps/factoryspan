@@ -2,8 +2,12 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
-import { classifiesAsApproval, planReadyAt, sessionIsIdle } from './approval.mjs'
-import { branchOf, followReview } from './handoff.mjs'
+import { classifiesAsApproval, planReadyAt, sessionIsIdle } from './approval.ts'
+import { branchOf, followReview, type makeHandoff } from './handoff.ts'
+import type {
+  CommentDelivery, Issue, Job, JobUpdate, OpenCodeMessage, OpenCodeModel, OpenCodeRequest,
+  OpenCodeRequestOptions, OpenCodeSession, PendingComment, ResumedJob,
+} from './types.ts'
 
 const exec = promisify(execFile)
 const intake = 'linear-intake'
@@ -11,7 +15,7 @@ const implement = 'linear-implement'
 export const defaultRunModel = { providerID: 'openai', id: 'gpt-6.2-sol', variant: 'high' }
 const intakeTimeoutMs = 30 * 60_000
 
-export function openQueue(path) {
+export function openQueue(path: string) {
   const db = new DatabaseSync(path)
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -68,23 +72,25 @@ export function openQueue(path) {
     UPDATE jobs SET issue = ?, stage = ?, due = ?, attempts = 0, intake_started = ? WHERE key = ?
   `)
   return {
-    enqueue: (issue, now = Date.now()) =>
+    enqueue: (issue: Issue, now = Date.now()) =>
       insert.run(issue.key, JSON.stringify(issue), now).changes === 1,
-    next(now = Date.now()) {
-      const row = select.get(now)
+    next(now = Date.now()): Job | null {
+      const row = select.get(now) as (Omit<Job, 'issue'> & { issue: string }) | undefined
       return row ? { ...row, issue: JSON.parse(row.issue) } : null
     },
-    save(key, { stage, due = Date.now(), attempts = 0, intakeStarted = null, issue }) {
+    save(key: string, { stage, due = Date.now(), attempts = 0, intakeStarted = null, issue }: JobUpdate) {
       update.run(stage, due, attempts, intakeStarted, issue ? JSON.stringify(issue) : null, key)
     },
-    enqueueComment: ({ id, issueId }, now = Date.now()) =>
+    enqueueComment: ({ id, issueId }: CommentDelivery, now = Date.now()) =>
       insertComment.run(id, now, issueId).changes === 1,
-    nextComment(now = Date.now()) {
-      const row = selectComment.get(now)
+    nextComment(now = Date.now()): (PendingComment & { latest: number }) | null {
+      const row = selectComment.get(now) as
+        | (Omit<PendingComment, 'issue'> & { issue: string; latest: number })
+        | undefined
       return row ? { ...row, issue: JSON.parse(row.issue) } : null
     },
-    deferComment: (id, due) => retryComment.run(due, id),
-    finishComment(id, next, now = Date.now()) {
+    deferComment: (id: string, due: number) => retryComment.run(due, id),
+    finishComment(id: string, next: ResumedJob | null, now = Date.now()) {
       db.exec('BEGIN')
       try {
         if (next) {
@@ -101,7 +107,7 @@ export function openQueue(path) {
   }
 }
 
-export function sessionIds(key, commentId) {
+export function sessionIds(key: string, commentId?: string) {
   const turn = commentId?.replaceAll('-', '') ?? key
   return {
     sessionId: `ses_${key}`,
@@ -110,7 +116,7 @@ export function sessionIds(key, commentId) {
   }
 }
 
-export function intakeRoute(messages, intakeId, issue) {
+export function intakeRoute(messages: OpenCodeMessage[], intakeId: string, issue: Issue) {
   const first = messages.findIndex((message) => message.type === 'user' && message.id === intakeId)
   if (first < 0) return null
   const remaining = messages.slice(first + 1)
@@ -138,21 +144,21 @@ export function intakeRoute(messages, intakeId, issue) {
   const lastLine = text.trim().split('\n').at(-1)
   if (markers.length !== 1 || markers[0].trim() !== lastLine) return 'manual'
   const route =
-    /^LINEAR_BRIDGE_ROUTE: (ANSWERED|NEEDS_INPUT|AUTO_SIMPLE|AUTO_BUG|PLAN)$/.exec(lastLine)?.[1] ??
+    /^LINEAR_BRIDGE_ROUTE: (ANSWERED|NEEDS_INPUT|AUTO_SIMPLE|AUTO_BUG|PLAN)$/.exec(lastLine ?? '')?.[1] ??
     'manual'
 
   if (nextUser >= 0) return route === 'PLAN' ? route : 'manual'
   if (route === 'AUTO_SIMPLE' || route === 'AUTO_BUG') {
-    const related = (value) => value === issue.issueId || value === issue.identifier
+    const related = (value: unknown) => value === issue.issueId || value === issue.identifier
     const tools = responses
       .flatMap((message) => message.content ?? [])
       .filter((part) => part.type === 'tool' && part.state?.status === 'completed')
     if (
       !tools.some(
-        (part) => part.name === 'linear-agent_get_issue' && related(part.state.input?.id)
+        (part) => part.name === 'linear-agent_get_issue' && related(part.state?.input?.id)
       ) ||
       !tools.some(
-        (part) => part.name === 'linear-agent_list_comments' && related(part.state.input?.issueId)
+        (part) => part.name === 'linear-agent_list_comments' && related(part.state?.input?.issueId)
       )
     )
       return 'manual'
@@ -162,9 +168,17 @@ export function intakeRoute(messages, intakeId, issue) {
     : route
 }
 
-export function openCodeClient({ origin, username, password, fetcher = fetch }) {
+export function openCodeClient({ origin, username, password, fetcher = fetch }: {
+  origin: string
+  username: string
+  password: string
+  fetcher?: typeof fetch
+}) {
   const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
-  return async (path, { method = 'GET', body, allowMissing = false, timeoutMs = 10_000 } = {}) => {
+  return async <Result>(
+    path: string,
+    { method = 'GET', body, allowMissing = false, timeoutMs = 10_000 }: OpenCodeRequestOptions = {}
+  ): Promise<Result | null> => {
     const response = await fetcher(`${origin}${path}`, {
       method,
       headers: { authorization, 'content-type': 'application/json' },
@@ -174,17 +188,17 @@ export function openCodeClient({ origin, username, password, fetcher = fetch }) 
     })
     if (response.status === 404 && allowMissing) return null
     if (!response.ok) throw new Error(`OpenCode ${method} failed (${response.status})`)
-    return response.status === 204 ? null : response.json()
+    return response.status === 204 ? null : (await response.json()) as Result
   }
 }
 
-export function makeWorktree({ repo, worktrees }) {
-  const git = (...args) =>
+export function makeWorktree({ repo, worktrees }: { repo: string; worktrees: string }) {
+  const git = (...args: string[]) =>
     exec('git', ['-C', repo, '-c', 'core.hooksPath=/dev/null', ...args], {
       env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_TERMINAL_PROMPT: '0' },
       timeout: 90_000,
     })
-  return async (issue) => {
+  return async (issue: Issue) => {
     const branch = branchOf(issue)
     const directory = join(worktrees, issue.key)
     const { stdout } = await git('worktree', 'list', '--porcelain', '-z')
@@ -202,23 +216,34 @@ export function makeWorktree({ repo, worktrees }) {
   }
 }
 
-function checkAssignment(issue) {
+function checkAssignment(issue: Issue) {
   return issue.assigneeId
     ? ` Check that the current assigneeId is ${issue.assigneeId}. If it does not match or you cannot verify it, stop and explain in this session.`
     : ''
 }
 
-function initialMessage(issue, commentApproval) {
+function initialMessage(issue: Issue, commentApproval?: boolean) {
   return `Linear bridge intake for ${issue.identifier} (${issue.issueId}): ${issue.url}
 
 Read this issue and its comments with the linear-agent MCP. Confirm it is still in the In Progress status.${checkAssignment(issue)} Apply the linear-intake rules and report your result here. This trigger is not plan approval. For a plan, ask for a plain-language reply in this session${commentApproval ? ' or a new Linear comment' : ''}. The bridge switches agents.`
 }
 
-async function followSessionApproval(issue, ids, { api, handoff, approvalModel }, now) {
+interface SessionDependencies {
+  api: OpenCodeRequest
+  handoff?: ReturnType<typeof makeHandoff>
+  approvalModel?: OpenCodeModel
+}
+
+async function followSessionApproval(
+  issue: Issue,
+  ids: ReturnType<typeof sessionIds>,
+  { api, handoff, approvalModel }: SessionDependencies,
+  now: number
+): Promise<JobUpdate> {
   const { sessionId, implementId } = ids
   const path = `/api/session/${sessionId}`
   const readMessages = async () => {
-    const result = await api(`${path}/message?order=desc&limit=80`)
+    const result = await api<OpenCodeMessage[]>(`${path}/message?order=desc&limit=80`)
     if (!Array.isArray(result?.data)) throw new Error('OpenCode returned invalid messages')
     return result.data.toReversed()
   }
@@ -235,13 +260,14 @@ async function followSessionApproval(issue, ids, { api, handoff, approvalModel }
   if (!reply?.id || reply.id === issue.checkedApprovalId) return awaiting
   const previous = messages.slice(0, index).findLastIndex((message) => message.type === 'user')
   const planAt = previous < 0 ? undefined : planReadyAt(messages.slice(previous + 1, index))
-  if (!(planAt <= reply.time?.created)) return awaiting
+  const replyAt = reply.time?.created
+  if (planAt === undefined || replyAt === undefined || !(planAt <= replyAt)) return awaiting
   if (!(await sessionIsIdle(api, path, sessionId))) return awaiting
   if (!(await classifiesAsApproval(api, reply.text, approvalModel))) {
     return { ...awaiting, issue: { ...issue, checkedApprovalId: reply.id } }
   }
 
-  const session = (await api(path, { allowMissing: true }))?.data
+  const session = (await api<OpenCodeSession>(path, { allowMissing: true }))?.data
   if (
     session?.id !== sessionId ||
     session.metadata?.linear_bridge?.key !== issue.key ||
@@ -261,7 +287,7 @@ async function followSessionApproval(issue, ids, { api, handoff, approvalModel }
     !(await sessionIsIdle(api, path, sessionId))
   )
     return awaiting
-  const post = (endpoint, body) => api(`${path}/${endpoint}`, { method: 'POST', body })
+  const post = (endpoint: string, body: unknown) => api(`${path}/${endpoint}`, { method: 'POST', body })
   if (session.agent !== implement) await post('agent', { agent: implement })
   await post('prompt', {
     id: implementId,
@@ -271,18 +297,23 @@ async function followSessionApproval(issue, ids, { api, handoff, approvalModel }
 }
 
 export async function advance(
-  job,
-  { api, worktree, handoff, commentApproval, model = defaultRunModel, approvalModel },
+  job: Job,
+  { api, worktree, handoff, commentApproval, model = defaultRunModel, approvalModel }:
+    SessionDependencies & {
+      worktree: (issue: Issue) => Promise<string>
+      commentApproval?: boolean
+      model?: OpenCodeModel
+    },
   now = Date.now()
-) {
+): Promise<JobUpdate> {
   const { issue, stage, intakeStarted } = job
   const ids = sessionIds(issue.key, issue.followup?.id)
   const { sessionId, intakeId, implementId } = ids
   const path = `/api/session/${sessionId}`
-  const post = (endpoint, body) => api(endpoint, { method: 'POST', body })
+  const post = (endpoint: string, body: unknown) => api<OpenCodeSession>(endpoint, { method: 'POST', body })
   const route = async () => {
     const order = issue.followup ? 'desc' : 'asc'
-    const messages = await api(`${path}/message?order=${order}&limit=80`)
+    const messages = await api<OpenCodeMessage[]>(`${path}/message?order=${order}&limit=80`)
     if (!Array.isArray(messages?.data)) throw new Error('OpenCode returned invalid messages')
     return intakeRoute(
       order === 'desc' ? messages.data.toReversed() : messages.data,
@@ -298,12 +329,12 @@ export async function advance(
   if (stage === 'prepare' || stage === 'queued') {
     const directory = await worktree(issue)
     const locationQuery = `location%5Bdirectory%5D=${encodeURIComponent(directory)}`
-    const existing = await api(path, { allowMissing: true })
+    const existing = await api<OpenCodeSession>(path, { allowMissing: true })
     if (!existing) {
       const [intakeAgent, implementAgent, mcps] = await Promise.all([
-        api(`/api/agent/${intake}?${locationQuery}`),
-        api(`/api/agent/${implement}?${locationQuery}`),
-        api(`/api/mcp?${locationQuery}`),
+        api<{ id: string }>(`/api/agent/${intake}?${locationQuery}`),
+        api<{ id: string }>(`/api/agent/${implement}?${locationQuery}`),
+        api<{ name: string; status?: { status?: string } }[]>(`/api/mcp?${locationQuery}`),
       ])
       if (
         intakeAgent?.data?.id !== intake ||
@@ -349,7 +380,7 @@ export async function advance(
 
     const selectedModel = session.data.model
     if (selectedModel?.providerID !== model.providerID || selectedModel.id !== model.id) {
-      throw new Error(`OpenCode did not select ${model.id} for the factory session`)
+      throw new Error(`OpenCode did not select ${model.id} for the SpinningCogs session`)
     }
     await post(`${path}/prompt`, { id: intakeId, text: initialMessage(issue, commentApproval) })
     return { stage: 'intake', intakeStarted: now, due: now + 2000 }
@@ -363,6 +394,7 @@ export async function advance(
   }
   if (stage === 'intake') {
     const result = await route()
+    const timedOut = now - Number(intakeStarted) >= intakeTimeoutMs
     if (result === 'AUTO_SIMPLE' || result === 'AUTO_BUG') return { stage: 'switch' }
     if (result === 'PLAN') {
       await handoff?.notify(
@@ -377,7 +409,7 @@ export async function advance(
     }
     if (
       handoff &&
-      (result === 'intake_failed' || (result === null && now - intakeStarted >= intakeTimeoutMs))
+      (result === 'intake_failed' || (result === null && timedOut))
     ) {
       await handoff.notify(
         issue,
@@ -387,7 +419,7 @@ export async function advance(
       )
     }
     if (result) return { stage: result }
-    if (now - intakeStarted >= intakeTimeoutMs) return { stage: 'intake_timeout' }
+    if (timedOut) return { stage: 'intake_timeout' }
     return { stage: 'intake', due: now + 3000 }
   }
 
@@ -397,7 +429,7 @@ export async function advance(
   if (['review', 'review_late'].includes(stage)) {
     return handoff ? followReview(job, { api, handoff, ids }, now) : { stage, due: now + 60_000 }
   }
-  const session = await api(path)
+  const session = await api<OpenCodeSession>(path)
   if (stage === 'switch') {
     if (session?.data?.agent === intake) {
       const result = await route()

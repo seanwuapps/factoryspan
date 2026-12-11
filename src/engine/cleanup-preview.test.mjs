@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { previewRun, registeredWorktree } from './cleanup-preview.mjs'
+import { previewRun, registeredWorktree } from './cleanup-preview.ts'
 
 const key = 'a'.repeat(32)
 const sha = 'b'.repeat(40)

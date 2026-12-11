@@ -1,11 +1,16 @@
 import { join } from 'node:path'
-import { classifiesAsApproval, planReadyAt, sessionIsIdle } from './approval.mjs'
-import { sessionIds } from './jobs.mjs'
+import { classifiesAsApproval, planReadyAt, sessionIsIdle } from './approval.ts'
+import type { makeHandoff } from './handoff.ts'
+import { sessionIds } from './jobs.ts'
+import type {
+  OpenCodeMessage, OpenCodeModel, OpenCodeRequest, OpenCodeSession, PendingComment, ResumedJob,
+} from './types.ts'
 
-function parseComment({ body, mentionUrl } = {}) {
+function parseComment({ body, mentionUrl }: { body?: string; mentionUrl?: string } = {}) {
   if (
     typeof body !== 'string' ||
-    !/^https:\/\/linear\.app\/[^/]+\/profiles\/[\w-]+$/.test(mentionUrl ?? '')
+    !mentionUrl ||
+    !/^https:\/\/linear\.app\/[^/]+\/profiles\/[\w-]+$/.test(mentionUrl)
   )
     return null
   const handle = mentionUrl.split('/').at(-1)
@@ -22,9 +27,14 @@ function parseComment({ body, mentionUrl } = {}) {
 }
 
 export async function advanceComment(
-  { id, issue, stage, expectedPlan },
-  { api, handoff, worktrees, approvalModel }
-) {
+  { id, issue, stage, expectedPlan }: PendingComment,
+  { api, handoff, worktrees, approvalModel }: {
+    api: OpenCodeRequest
+    handoff: Pick<ReturnType<typeof makeHandoff>, 'readComment' | 'started'>
+    worktrees: string
+    approvalModel?: OpenCodeModel
+  }
+): Promise<ResumedJob | { wait: true } | null> {
   const waitingForPlan = ['PLAN', 'await_approval'].includes(stage)
   if (!waitingForPlan && !['ANSWERED', 'NEEDS_INPUT', 'review_blocked'].includes(stage)) {
     return null
@@ -32,7 +42,7 @@ export async function advanceComment(
   const previous = sessionIds(issue.key, issue.followup?.id)
   const next = sessionIds(issue.key, id)
   const path = `/api/session/${next.sessionId}`
-  const session = (await api(path, { allowMissing: true }))?.data
+  const session = (await api<OpenCodeSession>(path, { allowMissing: true }))?.data
   if (
     session?.id !== next.sessionId ||
     session.metadata?.linear_bridge?.key !== issue.key ||
@@ -42,13 +52,13 @@ export async function advanceComment(
   )
     return null
 
-  const messages = (await api(`${path}/message?order=desc&limit=80`))?.data
+  const messages = (await api<OpenCodeMessage[]>(`${path}/message?order=desc&limit=80`))?.data
   if (!Array.isArray(messages)) throw new Error('OpenCode returned invalid messages')
   const lastUserIndex = messages.findIndex((message) => message.type === 'user')
   const lastUser = messages[lastUserIndex]
   const planOnly = waitingForPlan || issue.followup?.planOnly === true
   const replan = planOnly || stage === 'review_blocked'
-  const resumed = (stage) => ({
+  const resumed = (stage: ResumedJob['stage']): ResumedJob => ({
     issue: { ...issue, followup: { id, planOnly: stage === 'intake' ? replan : planOnly } },
     stage,
   })
@@ -56,7 +66,8 @@ export async function advanceComment(
   if (lastUser?.id === next.implementId) return resumed('review')
 
   const verifiedComment = await handoff.readComment(issue, id)
-  const comment = parseComment(verifiedComment ?? undefined)
+  if (!verifiedComment) return null
+  const comment = parseComment(verifiedComment)
   if (!comment || (!waitingForPlan && !comment.mentioned)) return null
 
   const approvesPlan = await classifiesAsApproval(api, comment.text, approvalModel)
@@ -67,6 +78,7 @@ export async function advanceComment(
     expectedPlan === (issue.followup?.id ?? issue.key) &&
     lastUserIndex >= 0 &&
     !verifiedComment.editedAt &&
+    planAt !== undefined &&
     planAt <= Date.parse(verifiedComment.createdAt)
   if (!approved && (approvesPlan || !comment.mentioned)) return null
 
@@ -74,8 +86,8 @@ export async function advanceComment(
 
   if (approved) {
     const current = await handoff.readComment(issue, id)
-    if (current?.body !== verifiedComment.body || current.editedAt) return null
-    const latest = (await api(`${path}/message?order=desc&limit=80`))?.data
+    if (!current || current.body !== verifiedComment.body || current.editedAt) return null
+    const latest = (await api<OpenCodeMessage[]>(`${path}/message?order=desc&limit=80`))?.data
     if (!Array.isArray(latest)) throw new Error('OpenCode returned invalid messages')
     const latestUserIndex = latest.findIndex((message) => message.type === 'user')
     if (
@@ -91,7 +103,7 @@ export async function advanceComment(
   const result = resumed(implement ? 'review' : 'intake')
   await handoff.started(result.issue, next.sessionId)
   const agent = implement ? 'linear-implement' : 'linear-intake'
-  const post = (endpoint, body) => api(`${path}/${endpoint}`, { method: 'POST', body })
+  const post = (endpoint: string, body: unknown) => api(`${path}/${endpoint}`, { method: 'POST', body })
   if (session.agent !== agent) await post('agent', { agent })
   const heading = approved
     ? `Linear bridge implementation for ${issue.identifier}: the verified owner explicitly approved the current plan. The bridge started this automatic route. Implement that plan only.`

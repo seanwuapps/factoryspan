@@ -1,11 +1,15 @@
-import { execFile } from 'node:child_process'
+import { execFile, type ExecFileOptions } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
+import type { sessionIds } from './jobs.ts'
+import type {
+  Issue, Job, JobUpdate, OpenCodeMessage, OpenCodeRequest, OpenCodeSession, Scope,
+} from './types.ts'
 
 const exec = promisify(execFile)
 const checkpointMs = 2 * 60 * 60_000
 
-export function reviewResult(messages, automaticPromptId) {
+export function reviewResult(messages: OpenCodeMessage[], automaticPromptId: string) {
   if (!messages.some((message) => message.type === 'user' && message.id === automaticPromptId))
     return null
   const index = messages.findLastIndex((message) => message.type === 'user')
@@ -26,22 +30,26 @@ export function reviewResult(messages, automaticPromptId) {
     last.finish === 'stop' &&
     !last.error &&
     result === 'LINEAR_BRIDGE_RESULT: VERIFIED' &&
-    text.match(/^LINEAR_BRIDGE_RESULT:/gm)?.length === 1
+    text?.match(/^LINEAR_BRIDGE_RESULT:/gm)?.length === 1
     ? 'verified'
     : 'blocked'
 }
 
 export async function followReview(
-  { issue, stage, intakeStarted, attempts = 0 },
-  { api, handoff, ids },
-  now
-) {
+  { issue, stage, intakeStarted, attempts = 0 }: Job,
+  { api, handoff, ids }: {
+    api: OpenCodeRequest
+    handoff: Pick<ReturnType<typeof makeHandoff>, 'notify' | 'publish'>
+    ids: ReturnType<typeof sessionIds>
+  },
+  now: number
+): Promise<JobUpdate> {
   const path = `/api/session/${ids.sessionId}`
-  const result = await api(`${path}/message?order=desc&limit=80`)
+  const result = await api<OpenCodeMessage[]>(`${path}/message?order=desc&limit=80`)
   if (!Array.isArray(result?.data)) throw new Error('OpenCode returned invalid review messages')
   const verdict = reviewResult(result.data.toReversed(), ids.implementId)
   if (!verdict) {
-    if (stage === 'review' && now >= intakeStarted + checkpointMs) {
+    if (stage === 'review' && now >= Number(intakeStarted) + checkpointMs) {
       await handoff.notify(
         issue,
         ids.sessionId,
@@ -61,7 +69,7 @@ export async function followReview(
     )
     return { stage: 'review_blocked' }
   }
-  const session = (await api(path))?.data
+  const session = (await api<OpenCodeSession>(path))?.data
   if (session?.metadata?.linear_bridge?.key !== issue.key)
     throw new Error('Unexpected review session')
   let publication
@@ -91,13 +99,42 @@ export async function followReview(
   return { stage: 'draft_opened' }
 }
 
-function stableId(key, kind) {
+function stableId(key: string, kind: string) {
   const hex = createHash('sha256').update(`${key}:${kind}`).digest('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
-export function branchOf(issue) {
+export function branchOf(issue: Pick<Issue, 'identifier' | 'key'>) {
   return `linear/${issue.identifier.toLowerCase()}-${issue.key}`
+}
+
+interface LinearActor {
+  id: string
+  url?: string
+  email?: string
+}
+
+interface LinearIssue {
+  id: string
+  archivedAt?: string | null
+  state?: { id: string } | null
+  assignee?: { id: string } | null
+  team?: { id: string } | null
+}
+
+interface LinearComment {
+  id: string
+  body: string
+  createdAt: string
+  editedAt?: string | null
+  user?: LinearActor | null
+  issue?: LinearIssue | null
+}
+
+interface GitHubDraft {
+  draft?: boolean
+  state?: string
+  number?: number
 }
 
 export function makeHandoff({
@@ -110,18 +147,28 @@ export function makeHandoff({
   scope,
   fetcher = fetch,
   gitExec = exec,
+}: {
+  api: OpenCodeRequest
+  worktrees: string
+  githubRepo: string
+  githubToken: string
+  linearKey: string
+  sessionOrigin: string
+  scope: Pick<Scope, 'actorId' | 'operatorEmail' | 'teamId' | 'statusId' | 'assigneeId'>
+  fetcher?: typeof fetch
+  gitExec?: (file: string, args: string[], options: ExecFileOptions) => Promise<{ stdout: string }>
 }) {
   if (!/^[a-z\d-]+\/[a-z\d._-]+$/i.test(githubRepo))
     throw new Error('Invalid LINEAR_BRIDGE_GITHUB_REPO')
   const web = new URL(sessionOrigin)
   if (web.protocol !== 'https:' || web.href !== `${web.origin}/`)
     throw new Error('Use an HTTPS OpenChamber origin')
-  const sessionUrl = (id) => `${web.origin}/?session=${encodeURIComponent(id)}`
+  const sessionUrl = (id: string) => `${web.origin}/?session=${encodeURIComponent(id)}`
   const repoPath = `https://api.github.com/repos/${githubRepo}`
   const remote = `https://github.com/${githubRepo}.git`
   const base = 'main'
   const [owner] = githubRepo.split('/')
-  const getJson = async (url, headers, body) => {
+  const getJson = async <Data>(url: string, headers: Record<string, string>, body?: object): Promise<Data> => {
     const response = await fetcher(url, {
       method: body ? 'POST' : 'GET',
       headers: { ...headers, 'content-type': 'application/json' },
@@ -130,10 +177,10 @@ export function makeHandoff({
       signal: AbortSignal.timeout(15_000),
     })
     if (!response.ok) throw new Error(`${new URL(url).hostname} returned ${response.status}`)
-    return response.json()
+    return (await response.json()) as Data
   }
-  const github = (path, body) =>
-    getJson(
+  const github = <Data>(path: string, body?: object) =>
+    getJson<Data>(
       `${repoPath}${path}`,
       {
         authorization: `Bearer ${githubToken}`,
@@ -142,8 +189,8 @@ export function makeHandoff({
       },
       body
     )
-  const linear = async (query, variables) => {
-    const response = await getJson(
+  const linear = async <Data>(query: string, variables: object) => {
+    const response = await getJson<{ errors?: unknown[]; data?: Data }>(
       'https://api.linear.app/graphql',
       { authorization: linearKey },
       { query, variables }
@@ -151,17 +198,17 @@ export function makeHandoff({
     if (response.errors?.length || !response.data) throw new Error('Linear rejected the request')
     return response.data
   }
-  const currentIssue = (id) =>
-    linear(
+  const currentIssue = (id: string) =>
+    linear<{ viewer?: LinearActor; issue?: LinearIssue | null }>(
       'query Current($id: String!) { viewer { id } issue(id: $id) { id archivedAt state { id } assignee { id } team { id } } }',
       { id }
     )
-  const verifyActor = (viewer) => {
+  function verifyActor(viewer?: LinearActor): asserts viewer is LinearActor {
     if (viewer?.id !== scope.assigneeId)
       throw new Error('Linear key must belong to the configured assignee')
   }
-  const git = async (directory, args, auth = false) => {
-    const env = {
+  const git = async (directory: string, args: string[], auth = false) => {
+    const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       GIT_TERMINAL_PROMPT: '0',
@@ -189,7 +236,7 @@ export function makeHandoff({
     )
     return stdout
   }
-  const safeFiles = (files) =>
+  const safeFiles = (files: string[]) =>
     files.every(
       (file) =>
         !(
@@ -198,24 +245,27 @@ export function makeHandoff({
           ) || /^(?:scripts\/linear-bridge|\.opencode)(?:\/|$)/i.test(file)
         )
     )
-  const prLink = (pr) => {
+  const prLink = (pr?: GitHubDraft | null) => {
     if (
       pr?.draft !== true ||
       pr.state !== 'open' ||
+      typeof pr.number !== 'number' ||
       !Number.isSafeInteger(pr.number) ||
       pr.number < 1
     )
       return null
     return `https://github.com/${githubRepo}/pull/${pr.number}`
   }
-  const postCommentOnce = async (issue, kind, body) => {
+  const postCommentOnce = async (issue: Issue, kind: string, body: string) => {
     const commentId = stableId(issue.key, kind)
     const check =
       'query Sent($id: ID!) { viewer { id } comments(filter: { id: { eq: $id } }, first: 1) { nodes { id } } }'
-    const data = await linear(check, { id: commentId })
+    const data = await linear<{ viewer?: LinearActor; comments?: { nodes?: { id: string }[] } }>(
+      check, { id: commentId }
+    )
     verifyActor(data.viewer)
     if (data.comments?.nodes?.some((comment) => comment.id === commentId)) return
-    const sent = await linear(
+    const sent = await linear<{ commentCreate?: { success?: boolean; comment?: { id: string } } }>(
       'mutation Notify($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }',
       { input: { id: commentId, issueId: issue.issueId, body } }
     )
@@ -224,25 +274,29 @@ export function makeHandoff({
   }
 
   return {
-    async started(issue, id) {
+    async started(issue: Issue, id: string) {
       if (issue.followup) {
         await postCommentOnce(
           issue,
           `started:${issue.followup.id}`,
-          `Started: the factory accepted your follow-up.\n\n[Open OpenChamber session](${sessionUrl(id)})`
+          `Started: SpinningCogs accepted your follow-up.\n\n[Open OpenChamber session](${sessionUrl(id)})`
         )
         return
       }
       await postCommentOnce(
         issue,
         'started',
-        `Started: the factory accepted this issue and is setting up the session.\n\n[OpenChamber session (available after setup)](${sessionUrl(id)})`
+        `Started: SpinningCogs accepted this issue and is setting up the session.\n\n[OpenChamber session (available after setup)](${sessionUrl(id)})`
       )
     },
 
-    async readComment(issue, id) {
+    async readComment(issue: Issue, id: string) {
       if (!scope.operatorEmail) return null
-      const data = await linear(
+      const data = await linear<{
+        viewer?: LinearActor
+        user?: LinearActor
+        comments?: { nodes?: LinearComment[] }
+      }>(
         `query Followup($actor: String!, $id: ID!) {
           viewer { id url }
           user(id: $actor) { id email }
@@ -275,13 +329,13 @@ export function makeHandoff({
       }
     },
 
-    async notify(issue, id, kind, text, pr) {
+    async notify(issue: Issue, id: string, kind: string, text: string, pr?: string) {
       const body = `${text}\n\n[Open OpenChamber session](${sessionUrl(id)})`
       if (issue.followup) kind = `${kind}:${issue.followup.id}`
       // The synthetic message has a stable ID and does not start another agent turn.
       const path = `/api/session/${id}`
       if (pr) {
-        const session = (await api(path))?.data
+        const session = (await api<OpenCodeSession>(path))?.data
         if (session?.metadata?.linear_bridge?.key !== issue.key)
           throw new Error('Unexpected handoff session')
         const metadata = session.metadata
@@ -323,9 +377,9 @@ export function makeHandoff({
       await postCommentOnce(issue, kind, body)
     },
 
-    async publish(issue, session, id) {
+    async publish(issue: Issue, session: OpenCodeSession, id: string) {
       const branch = branchOf(issue)
-      const list = await github(
+      const list = await github<GitHubDraft[]>(
         `/pulls?${new URLSearchParams({ head: `${owner}:${branch}`, base, state: 'all' })}`
       )
       if (!Array.isArray(list)) throw new Error('GitHub returned an invalid PR list')
@@ -352,9 +406,9 @@ export function makeHandoff({
       ) {
         return { blocked: 'The session is not on its dedicated review branch.' }
       }
-      const resolve = async (ref) => (await git(dir, ['rev-parse', ref])).trim()
-      const baseSha = (await github(`/git/ref/heads/${base}`))?.object?.sha
-      if (!/^[a-f0-9]{40}$/.test(baseSha ?? ''))
+      const resolve = async (ref: string) => (await git(dir, ['rev-parse', ref])).trim()
+      const baseSha = (await github<{ object?: { sha?: string } }>(`/git/ref/heads/${base}`))?.object?.sha
+      if (!baseSha || !/^[a-f0-9]{40}$/.test(baseSha))
         throw new Error('GitHub did not return the base commit')
       const title = `[${issue.identifier}]: ${issue.title}`
       const commitMessage = `Linear bridge review ${issue.key}`
@@ -388,7 +442,8 @@ export function makeHandoff({
       try {
         await git(dir, ['diff', '--cached', '--check', baseSha])
       } catch (error) {
-        if (error.code === 2) return { blocked: 'The diff check failed.' }
+        if (error && typeof error === 'object' && 'code' in error && error.code === 2)
+          return { blocked: 'The diff check failed.' }
         throw error
       }
       if (head === baseSha) {
@@ -400,8 +455,8 @@ export function makeHandoff({
         (await git(dir, ['ls-remote', '--get-url', remote])).trim() !== remote ||
         (
           await git(dir, ['config', '--get-regexp', '^url\\..*\\.pushinsteadof$']).catch(
-            (error) => {
-              if (error.code === 1) return ''
+            (error: unknown) => {
+              if (error && typeof error === 'object' && 'code' in error && error.code === 1) return ''
               throw error
             }
           )
@@ -409,7 +464,7 @@ export function makeHandoff({
       )
         return { blocked: 'The Git push destination is rewritten by local configuration.' }
       await git(dir, ['push', remote, `${head}:refs/heads/${branch}`], true)
-      const created = await github('/pulls', {
+      const created = await github<GitHubDraft>('/pulls', {
         title: title.slice(0, 256),
         head: branch,
         base,

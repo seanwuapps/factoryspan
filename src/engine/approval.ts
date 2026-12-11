@@ -1,8 +1,14 @@
+import type { OpenCodeMessage, OpenCodeModel, OpenCodeRequest } from './types.ts'
+
 export const defaultApprovalModel = { providerID: 'openai', id: 'gpt-6.2-sol', variant: 'low' }
 
-export async function classifiesAsApproval(api, text, model = defaultApprovalModel) {
+export async function classifiesAsApproval(
+  api: OpenCodeRequest,
+  text?: string,
+  model: OpenCodeModel = defaultApprovalModel
+) {
   if (!text?.trim() || text.length > 4000) return false
-  const response = await api('/api/experimental/generate/text', {
+  const response = await api<{ text?: string }>('/api/experimental/generate/text', {
     method: 'POST',
     timeoutMs: 30_000,
     body: {
@@ -19,7 +25,7 @@ Reply as JSON: ${JSON.stringify(text)}`,
   return label === 'YES'
 }
 
-export function planReadyAt(turn) {
+export function planReadyAt(turn: OpenCodeMessage[]) {
   const idleIndex = turn.findIndex((message) => message.type === 'idle')
   if (idleIndex < 0) return undefined
   const idle = turn[idleIndex]
@@ -39,8 +45,11 @@ export function planReadyAt(turn) {
     : undefined
 }
 
-export async function sessionIsIdle(api, path, sessionId) {
-  const [active, inbox] = await Promise.all([api('/api/session/active'), api(`${path}/inbox`)])
+export async function sessionIsIdle(api: OpenCodeRequest, path: string, sessionId: string) {
+  const [active, inbox] = await Promise.all([
+    api<Record<string, unknown>>('/api/session/active'),
+    api<{ type: string }[]>(`${path}/inbox`),
+  ])
   if (
     !active?.data ||
     typeof active.data !== 'object' ||

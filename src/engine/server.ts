@@ -2,21 +2,24 @@ import { mkdir, realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { configuredModel, openCodeConfig, repositoryDirectory, stateDirectory } from '../config.mjs'
-import { readRuns, RUNS_PATH } from '../runs.mjs'
-import { runsHandler } from '../runs-http.mjs'
-import { defaultApprovalModel } from './approval.mjs'
-import { advanceComment } from './comments.mjs'
-import { makeHandoff } from './handoff.mjs'
-import { advance, defaultRunModel, makeWorktree, openCodeClient, openQueue, sessionIds } from './jobs.mjs'
-import { isUuid, WEBHOOK_PATH, webhookHandler } from './webhook.mjs'
+import {
+  appSetting, configuredModel, openCodeConfig, repositoryDirectory, stateDirectory,
+} from '../config.ts'
+import { readRuns, RUNS_PATH } from '../runs.ts'
+import { runsHandler } from '../runs-http.ts'
+import { defaultApprovalModel } from './approval.ts'
+import { advanceComment } from './comments.ts'
+import { makeHandoff } from './handoff.ts'
+import { advance, defaultRunModel, makeWorktree, openCodeClient, openQueue, sessionIds } from './jobs.ts'
+import type { Scope } from './types.ts'
+import { isUuid, WEBHOOK_PATH, webhookHandler } from './webhook.ts'
 
-const required = (key) => {
+const required = (key: string) => {
   const value = process.env[key]?.trim()
   if (!value) throw new Error(`Set ${key}`)
   return value
 }
-const uuid = (key) => {
+const uuid = (key: string) => {
   const value = required(key)
   if (!isUuid(value)) throw new Error(`${key} must be a UUID`)
   return value
@@ -24,7 +27,7 @@ const uuid = (key) => {
 
 export async function runServer({ check = false } = {}) {
   const secret = required('LINEAR_WEBHOOK_SECRET')
-  const scope = {
+  const scope: Scope = {
     organizationId: uuid('LINEAR_ORGANIZATION_ID'),
     actorId: uuid('LINEAR_ACTOR_ID'),
     operatorEmail: process.env.LINEAR_BRIDGE_OPERATOR_EMAIL?.trim().toLowerCase(),
@@ -39,10 +42,10 @@ export async function runServer({ check = false } = {}) {
   const repo = await repositoryDirectory()
   const state = stateDirectory()
   const database = join(state, 'queue.sqlite')
-  const model = configuredModel('FACTORYSPAN_MODEL', defaultRunModel)
-  const approvalModel = configuredModel('FACTORYSPAN_APPROVAL_MODEL', defaultApprovalModel)
+  const model = configuredModel('MODEL', defaultRunModel)
+  const approvalModel = configuredModel('APPROVAL_MODEL', defaultApprovalModel)
   const runList = runsHandler({
-    token: process.env.FACTORYSPAN_API_TOKEN?.trim(),
+    token: appSetting('API_TOKEN')?.trim(),
     listRuns: (limit) => readRuns(database, limit),
   })
   const handoffConfig = process.env.LINEAR_BRIDGE_GITHUB_REPO?.trim()
@@ -54,8 +57,8 @@ export async function runServer({ check = false } = {}) {
       }
     : undefined
   const api = openCodeClient(openCodeConfig())
-  const info = await api('/api/info').catch((error) => {
-    if (error.message === 'OpenCode GET failed (401)') {
+  const info = await api<{ version?: string }>('/api/info').catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'OpenCode GET failed (401)') {
       throw new Error(
         'OpenCode rejected the credentials (401). Check LINEAR_BRIDGE_OPENCODE_USERNAME and LINEAR_BRIDGE_OPENCODE_PASSWORD.',
         { cause: error }
@@ -63,10 +66,10 @@ export async function runServer({ check = false } = {}) {
     }
     throw error
   })
-  if (!/^2\./.test(info?.version ?? '')) throw new Error('Factory Span requires OpenCode V2.')
+  if (!/^2\./.test(info?.version ?? '')) throw new Error('SpinningCogs requires OpenCode V2.')
 
   if (check) {
-    console.info('Factory Span: target checkout and OpenCode authentication passed.')
+    console.info('SpinningCogs: target checkout and OpenCode authentication passed.')
     return
   }
 
@@ -89,11 +92,11 @@ export async function runServer({ check = false } = {}) {
   const server = createServer(
     { requestTimeout: 4000, headersTimeout: 3000, connectionsCheckingInterval: 1000 },
     (req, res) => {
-      if (req.url.split('?', 1)[0] === RUNS_PATH) return runList(req, res)
+      if (req.url?.split('?', 1)[0] === RUNS_PATH) return runList(req, res)
       return receive(req, res)
     }
   )
-  await new Promise((ready, reject) => {
+  await new Promise<void>((ready, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', ready)
   }).catch((error) => {
@@ -113,12 +116,12 @@ export async function runServer({ check = false } = {}) {
     const job = queue.next()
     if (!job) {
       const comment = commentApproval ? queue.nextComment() : null
-      if (comment) {
+      if (comment && handoff) {
         try {
           const next = comment.latest
             ? await advanceComment(comment, { api, handoff, worktrees: worktreeRoot, approvalModel })
             : null
-          if (next?.wait) queue.deferComment(comment.id, Date.now() + 15_000)
+          if (next && 'wait' in next) queue.deferComment(comment.id, Date.now() + 15_000)
           else {
             queue.finishComment(comment.id, next)
             if (next) console.info(comment.issue.identifier, 'comment', next.stage)
@@ -146,11 +149,11 @@ export async function runServer({ check = false } = {}) {
       const due = Date.now() + Math.min(300_000, 2000 * 2 ** Math.min(attempts, 8))
       queue.save(issue.key, { stage: job.stage, due, attempts })
       // Do not log bodies, agent output, or underlying Git command output.
-      const reason = /^(?:OpenCode |api\.github\.com returned |api\.linear\.app returned )/.test(
-        error.message
-      )
-        ? error.message
-        : error.name
+      const reason = error instanceof Error
+        ? /^(?:OpenCode |api\.github\.com returned |api\.linear\.app returned )/.test(error.message)
+          ? error.message
+          : error.name
+        : 'Unknown error'
       console.error(issue.identifier, sessionId, job.stage, `attempt=${attempts}`, reason)
     }
   }

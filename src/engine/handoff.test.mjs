@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { branchOf, followReview, makeHandoff, reviewResult } from './handoff.mjs'
-import { advance, sessionIds } from './jobs.mjs'
+import { branchOf, followReview, makeHandoff, reviewResult } from './handoff.ts'
+import { advance, sessionIds } from './jobs.ts'
 
 const key = 'f'.repeat(32)
 const issue = {
@@ -69,7 +69,7 @@ test('the bridge posts Started before it creates a worktree or prompts the agent
   await handoff.started(followup, ids.sessionId)
   await handoff.started(followup, ids.sessionId)
   assert.equal(posted.length, 2)
-  assert.match(posted[1].body, /^Started: the factory accepted your follow-up/)
+  assert.match(posted[1].body, /^Started: SpinningCogs accepted your follow-up/)
 })
 
 test('posts one checkpoint if automatic work is still running and posts the draft when verified', async () => {

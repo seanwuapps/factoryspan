@@ -6,8 +6,8 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { advance, intakeRoute, makeWorktree, openQueue, sessionIds } from './jobs.mjs'
-import { issueTransition, WEBHOOK_PATH, webhookHandler } from './webhook.mjs'
+import { advance, intakeRoute, makeWorktree, openQueue, sessionIds } from './jobs.ts'
+import { issueTransition, WEBHOOK_PATH, webhookHandler } from './webhook.ts'
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const scope = {
@@ -155,7 +155,7 @@ test('webhook verifies raw bytes, bounds request size and saves before returning
 })
 
 test('queue keeps its place after restart and deduplicates the same move', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'factoryspan-test-'))
+  const dir = await mkdtemp(join(tmpdir(), 'spinningcogs-test-'))
   const path = join(dir, 'queue.sqlite')
   let queue = openQueue(path)
   try {
@@ -185,7 +185,7 @@ test('queue keeps its place after restart and deduplicates the same move', async
 })
 
 test('worktrees start from committed files and are reused after a retry', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'factoryspan-test-'))
+  const dir = await mkdtemp(join(tmpdir(), 'spinningcogs-test-'))
   t.after(() => rm(dir, { recursive: true }))
   const repo = join(dir, 'repo')
   const worktrees = join(dir, 'worktrees')

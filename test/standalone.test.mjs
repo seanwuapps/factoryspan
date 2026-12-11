@@ -11,10 +11,11 @@ import { createInterface } from 'node:readline'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { openQueue } from '../src/engine/jobs.mjs'
+import { openQueue } from '../src/engine/jobs.ts'
 
 const exec = promisify(execFile)
-const cli = fileURLToPath(new URL('../bin/factoryspan.mjs', import.meta.url))
+const cli = fileURLToPath(new URL('../bin/spinningcogs.mjs', import.meta.url))
+const legacyCli = fileURLToPath(new URL('../bin/factoryspan.mjs', import.meta.url))
 const host = '127.0.0.1'
 
 async function listen(server) {
@@ -28,9 +29,9 @@ function close(server) {
 }
 
 test('the standalone CLI and receiver read the same run list', { timeout: 15_000 }, async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'factoryspan-standalone-'))
+  const root = await mkdtemp(join(tmpdir(), 'spinningcogs-standalone-'))
   const repo = join(root, 'target')
-  const state = join(root, 'state')
+  const state = join(root, '.local/state/spinningcogs')
   const token = 'test-api-token-'.repeat(3)
   const secret = 'test-webhook-secret'
   const openCode = createServer((req, res) => {
@@ -52,7 +53,7 @@ test('the standalone CLI and receiver read the same run list', { timeout: 15_000
   })
   await exec('git', ['init', '-q', repo])
   await exec('git', [
-    '-C', repo, '-c', 'user.name=Factory Span', '-c', 'user.email=factory@example.test',
+    '-C', repo, '-c', 'user.name=SpinningCogs', '-c', 'user.email=spinningcogs@example.test',
     '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'Initial commit',
   ])
   const openCodePort = await listen(openCode)
@@ -61,10 +62,7 @@ test('the standalone CLI and receiver read the same run list', { timeout: 15_000
   await close(probe)
   const env = {
     PATH: process.env.PATH,
-    HOME: process.env.HOME,
-    FACTORYSPAN_REPO_DIR: repo,
-    FACTORYSPAN_API_TOKEN: token,
-    LINEAR_BRIDGE_STATE_DIR: state,
+    HOME: root,
     LINEAR_BRIDGE_PORT: String(port),
     LINEAR_BRIDGE_OPENCODE_URL: `http://${host}:${openCodePort}`,
     LINEAR_BRIDGE_OPENCODE_USERNAME: 'test',
@@ -76,12 +74,26 @@ test('the standalone CLI and receiver read the same run list', { timeout: 15_000
     LINEAR_ASSIGNEE_ID: '00000000-0000-4000-8000-000000000004',
     LINEAR_IN_PROGRESS_ID: '00000000-0000-4000-8000-000000000005',
   }
-  const options = { cwd: root, env }
+  const options = {
+    cwd: root,
+    env: {
+      ...env,
+      SPINNINGCOGS_REPO_DIR: repo,
+      SPINNINGCOGS_API_TOKEN: token,
+      FACTORYSPAN_REPO_DIR: 'unused',
+      FACTORYSPAN_API_TOKEN: 'unused',
+    },
+  }
   const check = await exec(process.execPath, [cli, 'serve', '--check'], options)
-  assert.match(check.stdout, /OpenCode authentication passed/)
+  assert.match(check.stdout, /^SpinningCogs: target checkout and OpenCode authentication passed/)
+  const legacyCheck = await exec(process.execPath, [legacyCli, 'serve', '--check'], {
+    cwd: root,
+    env: { ...env, FACTORYSPAN_REPO_DIR: repo, FACTORYSPAN_API_TOKEN: token },
+  })
+  assert.equal(legacyCheck.stdout, check.stdout)
   await assert.rejects(access(state), { code: 'ENOENT' })
 
-  await mkdir(state)
+  await mkdir(state, { recursive: true })
   const queue = openQueue(join(state, 'queue.sqlite'))
   const issue = {
     key: 'a'.repeat(32),
@@ -146,4 +158,26 @@ test('the standalone CLI and receiver read the same run list', { timeout: 15_000
     body,
   })
   assert.equal(webhook.status, 200)
+})
+
+test('the renamed CLI reads the existing default run history', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'spinningcogs-legacy-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const state = join(home, '.local/state/factoryspan')
+  await mkdir(state, { recursive: true })
+  const queue = openQueue(join(state, 'queue.sqlite'))
+  const issue = {
+    key: 'b'.repeat(32),
+    identifier: 'OPS-124',
+    title: 'Existing run',
+    url: 'https://linear.app/example/issue/OPS-124/existing-run',
+  }
+  queue.enqueue(issue)
+  queue.close()
+
+  const { stdout } = await exec(process.execPath, [cli, 'runs'], {
+    env: { HOME: home },
+  })
+  assert.equal(JSON.parse(stdout).runs[0].id, issue.key)
+  await assert.rejects(access(join(home, '.local/state/spinningcogs')), { code: 'ENOENT' })
 })

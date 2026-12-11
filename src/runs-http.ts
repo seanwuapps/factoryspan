@@ -1,15 +1,19 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { parseRunLimit } from './runs.mjs'
+import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from 'node:http'
+import { parseRunLimit, type readRuns } from './runs.ts'
 
-export function runsHandler({ token, listRuns }) {
+export function runsHandler({ token, listRuns }: {
+  token?: string
+  listRuns: (limit: number) => ReturnType<typeof readRuns>
+}) {
   if (token && !/^[A-Za-z0-9_-]{32,}$/.test(token)) {
-    throw new Error('FACTORYSPAN_API_TOKEN must have at least 32 URL-safe characters.')
+    throw new Error('SPINNINGCOGS_API_TOKEN must have at least 32 URL-safe characters.')
   }
-  const hash = (value) => createHash('sha256').update(value).digest()
+  const hash = (value: string) => createHash('sha256').update(value).digest()
   const expected = token ? hash(`Bearer ${token}`) : null
 
-  return (req, res) => {
-    const respond = (status, body, headers = {}) => {
+  return (req: IncomingMessage, res: ServerResponse) => {
+    const respond = (status: number, body: object, headers: OutgoingHttpHeaders = {}) => {
       res.writeHead(status, {
         'content-type': 'application/json',
         'cache-control': 'no-store',
@@ -27,7 +31,7 @@ export function runsHandler({ token, listRuns }) {
 
     let limit
     try {
-      const params = new URL(req.url, 'http://127.0.0.1').searchParams
+      const params = new URL(req.url ?? '', 'http://127.0.0.1').searchParams
       if ([...params.keys()].some((key) => key !== 'limit') || params.getAll('limit').length > 1) {
         return respond(400, { error: 'invalid_query' })
       }
@@ -38,7 +42,7 @@ export function runsHandler({ token, listRuns }) {
     try {
       return respond(200, { runs: listRuns(limit) })
     } catch {
-      console.error('Factory Span could not read the run list.')
+      console.error('SpinningCogs could not read the run list.')
       return respond(500, { error: 'run_list_unavailable' })
     }
   }

@@ -1,15 +1,39 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { CommentDelivery, Issue, Scope } from './types.ts'
 
 export const WEBHOOK_PATH = '/webhooks/linear'
-export const isUuid = (value) =>
+export const isUuid = (value: unknown): value is string =>
   typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
-export const isIssueIdentifier = (value) =>
+export const isIssueIdentifier = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Z][A-Z0-9]{0,31}-[1-9]\d{0,15}$/.test(value)
 
 const maxBodyBytes = 1024 * 1024
 const maxAgeMs = 60_000
 
-export function issueTransition(payload, scope) {
+interface WebhookPayload {
+  type?: unknown
+  action?: unknown
+  organizationId?: unknown
+  actor?: { id?: unknown; type?: unknown }
+  webhookTimestamp?: unknown
+  url?: unknown
+  data?: {
+    id?: unknown
+    issueId?: unknown
+    userId?: unknown
+    teamId?: unknown
+    stateId?: unknown
+    assigneeId?: unknown
+    url?: unknown
+    identifier?: unknown
+    title?: unknown
+    updatedAt?: unknown
+  }
+  updatedFrom?: { stateId?: unknown; assigneeId?: unknown }
+}
+
+export function issueTransition(payload: WebhookPayload | null, scope: Scope): Issue | null {
   if (
     payload?.type !== 'Issue' ||
     payload.action !== 'update' ||
@@ -64,7 +88,7 @@ export function issueTransition(payload, scope) {
   return {
     key,
     issueId: data.id,
-    assigneeId: data.assigneeId,
+    assigneeId: scope.assigneeId,
     identifier: data.identifier,
     title:
       data.title
@@ -75,7 +99,7 @@ export function issueTransition(payload, scope) {
   }
 }
 
-export function commentCreated(payload, scope) {
+export function commentCreated(payload: WebhookPayload | null, scope: Scope): CommentDelivery | null {
   if (
     payload?.type !== 'Comment' ||
     payload.action !== 'create' ||
@@ -91,9 +115,15 @@ export function commentCreated(payload, scope) {
   return { id: payload.data.id, issueId: payload.data.issueId }
 }
 
-export function webhookHandler({ secret, scope, enqueue, enqueueComment, now = Date.now }) {
-  return async (req, res) => {
-    const respond = (status) => res.writeHead(status).end()
+export function webhookHandler({ secret, scope, enqueue, enqueueComment, now = Date.now }: {
+  secret: string
+  scope: Scope
+  enqueue: (issue: Issue) => unknown
+  enqueueComment?: (comment: CommentDelivery) => unknown
+  now?: () => number
+}) {
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    const respond = (status: number) => res.writeHead(status).end()
     if (req.url !== WEBHOOK_PATH) return respond(404)
     if (req.method !== 'POST') return respond(405)
 
@@ -103,7 +133,7 @@ export function webhookHandler({ secret, scope, enqueue, enqueueComment, now = D
     }
     if (Number(req.headers['content-length']) > maxBodyBytes) return respond(413)
 
-    const chunks = []
+    const chunks: Buffer[] = []
     let size = 0
     try {
       // Do not destroy the socket before Node sends a 413 response.
@@ -125,9 +155,13 @@ export function webhookHandler({ secret, scope, enqueue, enqueueComment, now = D
     let job
     let comment
     try {
-      const payload = JSON.parse(body.toString('utf8'))
+      const payload: WebhookPayload | null = JSON.parse(body.toString('utf8'))
       const timestamp = payload?.webhookTimestamp
-      if (!Number.isSafeInteger(timestamp) || Math.abs(now() - timestamp) > maxAgeMs) {
+      if (
+        typeof timestamp !== 'number' ||
+        !Number.isSafeInteger(timestamp) ||
+        Math.abs(now() - timestamp) > maxAgeMs
+      ) {
         return respond(401)
       }
       job = issueTransition(payload, scope)
@@ -137,7 +171,7 @@ export function webhookHandler({ secret, scope, enqueue, enqueueComment, now = D
     }
     try {
       if (job) enqueue(job)
-      if (comment) enqueueComment(comment)
+      if (comment) enqueueComment?.(comment)
       return respond(200)
     } catch {
       console.error('Linear webhook: could not save delivery')

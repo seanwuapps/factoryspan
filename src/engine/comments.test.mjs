@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { advanceComment } from './comments.mjs'
-import { makeHandoff, reviewResult } from './handoff.mjs'
-import { intakeRoute, openQueue, sessionIds } from './jobs.mjs'
-import { commentCreated } from './webhook.mjs'
+import { advanceComment } from './comments.ts'
+import { makeHandoff, reviewResult } from './handoff.ts'
+import { intakeRoute, openQueue, sessionIds } from './jobs.ts'
+import { commentCreated } from './webhook.ts'
 
 const id = '80000000-0000-4000-8000-010000000003'
 const issueId = '80000000-0000-4000-8000-010000000004'

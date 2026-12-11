@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 node_modules/
+dist/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
