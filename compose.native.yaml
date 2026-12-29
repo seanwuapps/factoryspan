@@ -1,0 +1,4 @@
+# Operator-only access to the installed database for native maintenance.
+services:
+  db:
+    ports: ["127.0.0.1:55439:5432"]

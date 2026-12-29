@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Spinning Cogs · Software factory workshop</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112f41;--green:#09685c;--paper:#f4f6f4;--line:#d4dfdf;--grey:#46606e;--pale:#e5f4ef;--gold:#f6b64c}
+body{margin:0;background:var(--paper);font:16px/1.5 system-ui,"Segoe UI",sans-serif;color:var(--ink)}
+header,main,footer{width:min(1420px,94%);margin:auto}
+header,footer,.brand,nav,.row,.legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.7px;gap:12px}
+.mark{width:36px;height:26px;position:relative}
+.mark:before,.mark:after{content:"";position:absolute;width:13px;height:13px;border:5px solid var(--green);border-radius:100%;left:0;bottom:0}
+.mark:after{left:14px;bottom:4px;border-color:var(--ink)}
+nav{gap:5px}
+button,input{font:inherit;color:inherit;cursor:pointer}
+button{border:1px solid var(--line);background:white;border-radius:8px;min-height:42px;text-align:left;padding:10px 16px;font-weight:600}
+button:hover{background:var(--pale)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #be6000;outline-offset:3px}
+nav button{border:0;background:transparent;font-size:15px}
+nav button[aria-pressed=true],button.primary{background:var(--ink);color:white}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font:normal clamp(35px,3.6vw,59px)/1.08 Georgia,serif;letter-spacing:-1.6px;text-wrap:balance}
+h2{font-size:22px;line-height:1.25;letter-spacing:-.5px}
+h3{font-size:17px}
+p{color:var(--grey);max-width:82ch}
+a{color:var(--green);text-underline-offset:3px}
+.eyebrow{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;font-weight:750;color:var(--green)}
+.intro{display:grid;gap:10px;padding:30px 0 24px}
+.columns{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:22px;align-items:start}
+.box,.figure{border:1px solid var(--line);border-radius:15px;background:white;overflow:hidden}
+.box{padding:clamp(18px,2vw,32px)}
+.figure{background:#fcfdfc}
+.map{display:block;width:100%;height:auto}
+.map .spot{stroke:#c27616;stroke-width:4px;stroke-dasharray:none!important}
+.stack,.paths{display:grid;gap:15px}
+.paths{gap:7px}
+.paths button[aria-pressed=true]{background:var(--pale);border-color:var(--green);color:var(--green)}
+.detail{border-left:3px solid var(--gold);padding:2px 0 2px 16px;display:grid;gap:8px}
+.small,footer{font-size:14px;color:var(--grey)}
+footer{margin-top:30px;padding:19px 0 25px;border-top:1px solid var(--line)}
+dialog{width:min(98vw,1350px);max-width:98vw;border:1px solid var(--line);border-radius:12px;padding:10px}
+dialog::backdrop{background:#132e3f9e}
+dialog img{display:block;width:100%;min-width:940px}
+dialog button{display:block;position:sticky;top:0;left:5px;z-index:1;margin-left:auto}
+.cases{grid-template-columns:minmax(265px,1fr) minmax(0,2fr)}
+.cases .paths button{display:flex;gap:12px;align-items:baseline;padding:15px}
+.index{font-variant-numeric:tabular-nums;color:var(--green);font-size:13px}
+#prompt{font:normal clamp(24px,2.1vw,33px)/1.24 Georgia,serif;letter-spacing:-.4px}
+#choices{counter-reset:letter}
+#choices button{display:flex;gap:12px;align-items:baseline;font-weight:500;padding:14px}
+#choices button:before{counter-increment:letter;content:counter(letter,upper-alpha);font-size:14px;color:var(--green);font-weight:bold}
+#choices button.missed{background:#fff5df;border-color:#c27616}
+#feedback{border-radius:10px;background:var(--pale);padding:17px}
+#feedback p{margin-top:6px;color:var(--ink)}
+#feedback.retry{background:#fff5df}
+.measures{grid-template-columns:minmax(300px,1fr) minmax(0,1.55fr)}
+.slider{display:grid;gap:5px}
+input[type=range]{width:100%;margin:0;height:28px;accent-color:var(--green)}
+output,.number,.row strong{font-variant-numeric:tabular-nums}
+output{font-weight:700}
+.legend{gap:16px;color:var(--grey);font-size:14px}
+.legend span{display:flex;gap:7px;align-items:center}
+.legend i{display:block;width:12px;height:12px;border-radius:3px}
+.initial{background:var(--ink)}.review{background:#198579}.rework{background:var(--gold)}
+.track{height:34px;display:flex;background:#f0f3f4;border-radius:5px;overflow:hidden}
+.bar{display:grid;gap:7px}
+.totals{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:21px 0 4px;border-top:1px solid var(--line)}
+.number{font-size:clamp(25px,2.4vw,38px);font-weight:650;letter-spacing:-1px;line-height:1.22;display:block}
+details summary{cursor:pointer;font-weight:600}
+details p{margin-top:8px}
+@media(max-width:925px){.columns{grid-template-columns:1fr}.cases .paths{grid-template-columns:1fr 1fr}nav button{padding:8px 10px}.intro{padding:24px 0 18px}}
+@media(max-width:560px){header{gap:12px}.cases .paths{grid-template-columns:1fr}.cases .paths button{padding:9px 12px}nav{display:grid;grid-template-columns:repeat(3,1fr);width:100%}nav button{padding:7px 3px;font-size:14px;text-align:center}.num{display:none}.row{gap:6px}.small{font-size:14px}.totals{grid-template-columns:1fr}.brand{font-size:19px}.speaker{display:none}}
+@media print{nav,footer button,.figure button,dialog{display:none}body{background:white}header,main,footer{width:100%}.columns{display:block}.box{margin-top:16px;break-inside:avoid}}
+</style>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true"></span>Spinning Cogs</div>
+  <nav aria-label="Workshop sections">
+    <button aria-controls="architect" aria-pressed="true"><span class="num">01 · </span>Architecture</button>
+    <button aria-controls="decide" aria-pressed="false"><span class="num">02 · </span>Decisions</button>
+    <button aria-controls="measure" aria-pressed="false"><span class="num">03 · </span>Impact</button>
+  </nav>
+</header>
+<main>
+<section id="architect">
+  <div class="intro">
+    <div class="eyebrow">Design workshop &nbsp; / &nbsp; Proposed system</div>
+    <h1>Who can change what?</h1>
+    <p>The platform team publishes a workflow. The service team connects its tools. For each change, the factory checks authority and records what happened.</p>
+  </div>
+  <div class="columns">
+    <div class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" class="map" viewBox="0 0 1280 1060" role="img" aria-labelledby="title desc">
+  <title id="title">Spinning Cogs software factory builder and runtime</title>
+  <desc id="desc">Teams compile a preset, skills, adapters and policy into an approved plan. The coordinator consumes screened events and requests decisions from humans. A policy broker delegates work to isolated workers and makes authorised calls to agency systems. Receipts are retained and outcomes inform proposals for the next factory version. Workers cannot directly change agency systems.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10Z" fill="#426275"/>
+    </marker>
+    <style>
+      text {font-family:Arial,Helvetica,sans-serif; fill:#102e40}
+      .title {font-size:34px;font-weight:700;letter-spacing:-0.8px}
+      .sub {font-size:18px;fill:#425d6a}
+      .lane {font-size:16px;font-weight:700;letter-spacing:1.6px;fill:#12675e}
+      .head {font-size:22px;font-weight:700}
+      .body {font-size:18px;fill:#345365}
+      .light {fill:#fff}
+      .muted {fill:#d3e7ef}
+      .tag {font-size:16px;font-weight:700;fill:#32586c;text-anchor:middle}
+      .line {fill:none;stroke:#426275;stroke-width:2.2;marker-end:url(#arrow);stroke-linejoin:round}
+      .node {fill:#fff;stroke:#bcced5;stroke-width:1.5}
+      .agency {fill:#edf3f6;stroke:#b5cbd8;stroke-width:1.5}
+      .core {fill:#12394d}
+    </style>
+  </defs>
+  <rect width="1280" height="1060" fill="#fcfdfc"/>
+  <text x="48" y="53" class="title">Spinning Cogs</text>
+  <text x="48" y="83" class="sub">One approved factory definition can govern many runs. Each run leaves a record.</text>
+  <text x="1231" y="51" class="lane" text-anchor="end">REFERENCE ARCHITECTURE</text>
+  <rect x="24" y="112" width="1232" height="192" rx="18" fill="#e5f4ef"/>
+  <text x="48" y="146" class="lane">01  /  BUILD THE FACTORY</text>
+  <rect x="48" y="166" width="316" height="115" rx="10" class="node"/>
+  <text x="68" y="201" class="head">Factory project</text>
+  <text x="68" y="232" class="body">Preset, team skills and tests</text>
+  <text x="68" y="258" class="body">Adapter bindings and policy</text>
+  <rect x="482" y="166" width="316" height="115" rx="10" fill="#12675e"/>
+  <text x="502" y="201" class="head light">Builder</text>
+  <text x="502" y="232" class="body light">Resolve plugins and permissions</text>
+  <text x="502" y="258" class="body light">Validate and simulate fixtures</text>
+  <rect x="916" y="166" width="316" height="115" rx="10" class="node"/>
+  <text x="936" y="201" class="head">Reviewed plan</text>
+  <text x="936" y="232" class="body">Versioned graph and limits</text>
+  <text x="936" y="258" class="body">Locked dependencies, signature</text>
+  <path d="M364 225H479" class="line"/>
+  <path d="M798 225H913" class="line"/>
+  <text x="423" y="212" class="tag">resolve</text>
+  <text x="857" y="212" class="tag">approve</text>
+  <path d="M1074 281V331H640V382" class="line"/>
+  <text x="860" y="356" class="tag">install by digest</text>
+
+  <text x="48" y="351" class="lane">02  /  RUN ONE CHANGE</text>
+  <rect x="48" y="385" width="316" height="134" rx="10" class="agency"/>
+  <text x="68" y="422" class="head">Screened intake</text>
+  <text x="68" y="453" class="body">Tracker, support, analytics</text>
+  <text x="68" y="480" class="body">Verify source, deduplicate</text>
+  <text x="68" y="505" class="body">Hold unknown data for review</text>
+  <rect x="482" y="385" width="316" height="134" rx="10" class="core"/>
+  <text x="502" y="422" class="head light">Run coordinator</text>
+  <text x="502" y="453" class="body muted">Durable state and deadlines</text>
+  <text x="502" y="480" class="body muted">Check gates and route work</text>
+  <text x="502" y="505" class="body muted">Pause, resume or stop</text>
+  <rect x="916" y="385" width="316" height="134" rx="10" class="agency"/>
+  <text x="936" y="422" class="head">People and identity</text>
+  <text x="936" y="453" class="body">Service owner, reviewer,</text>
+  <text x="936" y="480" class="body">release authority and SSO</text>
+  <text x="936" y="505" class="body">Decisions tied to a version</text>
+  <path d="M364 456H479" class="line"/>
+  <text x="423" y="443" class="tag">event</text>
+  <path d="M798 432H913" class="line"/>
+  <text x="857" y="420" class="tag">request</text>
+  <path d="M916 481H801" class="line"/>
+  <text x="857" y="469" class="tag">decision</text>
+  <path d="M580 519V606" class="line"/>
+  <text x="536" y="571" class="tag">action</text>
+  <path d="M700 609V522" class="line"/>
+  <text x="749" y="571" class="tag">result</text>
+  <rect x="48" y="609" width="316" height="141" rx="10" class="node" style="stroke-dasharray:6 4;stroke:#688697"/>
+  <text x="68" y="647" class="head">Isolated worker</text>
+  <text x="68" y="678" class="body">Scoped context and skills</text>
+  <text x="68" y="705" class="body">Agent or deterministic tool</text>
+  <text x="68" y="731" class="body">No production credentials</text>
+  <rect x="482" y="609" width="316" height="141" rx="10" class="core"/>
+  <text x="502" y="647" class="head light">Policy and action broker</text>
+  <text x="502" y="678" class="body muted">Check identity, scope and cost</text>
+  <text x="502" y="705" class="body muted">Allow only approved actions</text>
+  <text x="502" y="731" class="body muted">Use task-specific credentials</text>
+  <rect x="916" y="609" width="316" height="141" rx="10" class="agency"/>
+  <text x="936" y="647" class="head">Agency systems</text>
+  <text x="936" y="678" class="body">Adapters for Git, tests, models,</text>
+  <text x="936" y="705" class="body">pipelines, flags and telemetry</text>
+  <text x="936" y="731" class="body">Native protections still apply</text>
+  <path d="M482 660H367" class="line"/>
+  <text x="423" y="648" class="tag">task</text>
+  <path d="M364 713H479" class="line"/>
+  <text x="423" y="701" class="tag">proposal</text>
+  <path d="M798 660H913" class="line"/>
+  <text x="857" y="648" class="tag">scoped call</text>
+  <path d="M916 713H801" class="line"/>
+  <text x="857" y="701" class="tag">receipt</text>
+
+  <rect x="24" y="808" width="1232" height="228" rx="18" fill="#f5f1e9"/>
+  <path d="M640 750V784H454V864" class="line"/>
+  <text x="805" y="789" class="tag">events from every step and gate</text>
+  <text x="48" y="844" class="lane">03  /  LEARN FROM THE EVIDENCE</text>
+  <rect x="48" y="867" width="485" height="143" rx="10" class="node"/>
+  <text x="70" y="904" class="head">Evidence and records</text>
+  <text x="70" y="936" class="body">Readable receipts, test results and decisions</text>
+  <text x="70" y="963" class="body">Restricted security logs and record exports</text>
+  <text x="70" y="990" class="body">Separate permissions and retention rules</text>
+  <rect x="747" y="867" width="485" height="143" rx="10" class="node"/>
+  <text x="769" y="904" class="head">Service and factory review</text>
+  <text x="769" y="936" class="body">Benefits, review time, cost and failures</text>
+  <text x="769" y="963" class="body">Test improvements against previous cases</text>
+  <text x="769" y="990" class="body">Propose a change back to the factory project</text>
+  <path d="M533 945H744" class="line"/>
+  <text x="640" y="932" class="tag">permitted measures</text>
+</svg>
+      <div class="row" style="padding:0 15px 15px"><span class="small">Highlighted components follow the selected question.</span><button id="zoom">Enlarge map</button></div>
+    </div>
+    <div class="box stack">
+      <h2>Trace a decision</h2>
+      <div id="routes" class="paths" role="group" aria-label="Architecture questions"></div>
+      <div class="detail" aria-live="polite"><h3 id="topic"></h3><p id="explain"></p><p class="small" id="proof"></p></div>
+      <button class="primary" data-next="decide">Try the decision exercises →</button>
+    </div>
+  </div>
+  <dialog id="large" aria-label="Enlarged system map"><button onclick="this.closest('dialog').close()">Close map</button><img alt="Enlarged reference architecture"></dialog>
+</section>
+<section id="decide" hidden>
+  <div class="intro">
+    <div class="eyebrow">Facilitated exercise &nbsp; / &nbsp; Fictional service</div>
+    <h1>A course goes missing in December.</h1>
+    <p>A Canberra training service omits a course starting at 00:15 on 1 December. Work through the decisions from intake to release. The pilot itself ends after reproduction.</p>
+  </div>
+  <div class="columns cases">
+    <div class="stack">
+      <div class="paths" id="questions" role="group" aria-label="Select a decision"></div>
+      <p class="small">Discuss the evidence you would need before choosing. The controls here are illustrative agency choices.</p>
+    </div>
+    <article class="box stack">
+      <div id="phase" class="eyebrow"></div>
+      <h2 id="prompt"></h2>
+      <div id="choices" class="paths" role="group" aria-label="Possible actions"></div>
+      <div aria-live="polite"><div id="feedback" hidden><h3 id="result"></h3><p id="why"></p><p class="small" id="evidence"></p></div></div>
+      <div class="row"><span class="small" id="position"></span><button class="primary" id="next">Next decision →</button></div>
+    </article>
+  </div>
+</section>
+<section id="measure" hidden>
+  <div class="intro">
+    <div class="eyebrow">Pilot economics &nbsp; / &nbsp; Illustrative data only</div>
+    <h1>Where did the saved time go?</h1>
+    <p>Compare two groups of 20 defects. Both teams reach the right decision on 18 cases. Change the review effort to see when a faster first draft stops paying off.</p>
+  </div>
+  <div class="columns measures">
+    <div class="box stack">
+      <div class="row"><h2>Assisted group</h2><button id="reset">Reset</button></div>
+      <div class="stack" id="sliders"></div>
+      <p class="small">Totals cover all 20 cases, including failures, abandoned attempts and manual fallback.</p>
+    </div>
+    <div class="box stack">
+      <h2>Total staff minutes</h2>
+      <div class="legend"><span><i class="initial"></i>Initial work</span><span><i class="review"></i>Review</span><span><i class="rework"></i>Rework and fallback</span></div>
+      <div class="bar"><div class="row">Ordinary <strong>800 min</strong></div><div class="track" id="ordinary"></div><p class="small">600 initial · 100 review · 100 rework</p></div>
+      <div class="bar"><div class="row">Assisted <strong id="total"></strong></div><div class="track" id="assisted"></div><p class="small" id="split"></p></div>
+      <div class="totals" aria-live="polite" aria-atomic="true">
+        <div><strong class="number" id="saved"></strong><span class="small" id="direction"></span></div>
+        <div><strong class="number" id="benefit"></strong><span class="small">Net capacity value before setup</span></div>
+      </div>
+      <div class="detail"><h3 id="conclusion"></h3><p id="threshold"></p></div>
+      <details><summary>How the estimate works</summary><p>Subtract assisted minutes from ordinary minutes. Convert that difference to hours, multiply by the loaded hourly rate and subtract the incremental operating cost. Allow for setup separately. Recovered capacity creates cash savings only if actual spending changes.</p><p>Check incorrect decisions, missed incidents, queue age and unauthorised actions separately. Positive capacity value alone cannot justify expanding access.</p></details>
+    </div>
+  </div>
+</section>
+<noscript>This workshop needs JavaScript enabled to switch sections. The architecture diagram is available above.</noscript>
+</main>
+<footer><span>Canberra · 12 December 2026 · Training example</span><span class="speaker">Agency-specific approval and cost assumptions require validation.</span></footer>
+<script>
+const id=k=>document.getElementById(k);
+const nav=[...document.querySelectorAll('nav button')];
+function selectSection(target){
+  nav.forEach(b=>{const name=b.getAttribute('aria-controls');b.setAttribute('aria-pressed',name===target);id(name).hidden=name!==target});
+  window.scrollTo(0,0);
+}
+nav.forEach(b=>b.onclick=()=>selectSection(b.getAttribute('aria-controls')));
+document.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{selectSection(b.dataset.next);nav[1].focus()});
+function button(container,label,action){
+  const b=document.createElement('button');b.textContent=label;b.onclick=action;id(container).appendChild(b);return b;
+}
+function pressed(parent,index){
+  [...id(parent).children].forEach((b,k)=>b.setAttribute('aria-pressed',k===index));
+}
+const topics=[
+ ['Can we keep our current tools?','Bind capabilities to adapters','One team reads Azure Boards. Another reads GitHub Issues. Both run the same defect-reproduction preset. The builder checks what each adapter supports before signing the plan.','Ask to see the same fixture pass after the switch. A missing required permission must block installation.',[0,1,2,8]],
+ ['Can an agent approve its own work?','Separate proposals from authority','The worker proposes a test or patch. The broker checks the current identity, permitted operations and data destination. The reviewer receives a decision request tied to the exact evidence.','Try to create a pull request from a reproduction-only run. The broker must refuse it.',[5,6,7]],
+ ['What if a support ticket contains staff data?','Check the data before invoking AI','The pilot accepts synthetic cases and approved source only. Unknown attachments stay at intake for an authorised data owner. The coordinator gets a restricted reference.','Verify that no file, model request or notification leaks the attachment.',[3,4]],
+ ['How do we reconstruct a failed run?','Follow one receipt back to the evidence','The reviewer sees a short report. Authorised investigators can follow its references to the inputs, tool events, test result, policy and human decisions. The runtime also records timeouts.','Ask for a failed attempt, then check it against the independent logs.',[4,7,9]],
+ ['How does the factory improve?','Make changes to the process reviewable','Repeated failures suggest a missing test, an unclear requirement or an unhelpful skill. Trial a proposal on unseen cases and review the effect on humans before publishing it.','Check who approved the new factory version and how to restore the previous one.',[0,9,10]]
+];
+const nodes=[...document.querySelectorAll('.map > rect[rx="10"]')];
+function topic(i){
+  pressed('routes',i);
+  const t=topics[i];id('topic').textContent=t[1];id('explain').textContent=t[2];id('proof').textContent=t[3];
+  nodes.forEach((n,k)=>n.classList.toggle('spot',t[4].includes(k)));
+}
+topics.forEach((t,i)=>button('routes',t[0],()=>topic(i)));
+topic(0);
+id('zoom').onclick=()=>{
+ const svg=document.querySelector('.map').cloneNode(true);
+ svg.querySelectorAll('.spot').forEach(node=>{node.style.stroke='#c27616';node.style.strokeWidth='4px';node.style.strokeDasharray='none'});
+ svg.setAttribute('width','1280');svg.setAttribute('height','1060');
+ id('large').querySelector('img').src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+ id('large').showModal();
+};
+const cases=[
+ ['Screen the report','An unscreened spreadsheet is attached. What can go to the model?',['The first row so it can infer the format','Nothing from the file until the data owner clears it','The attachment after removing names'],1,'Other fields may identify staff. The pilot accepts synthetic examples only. Ask the data owner for a permitted fixture.','A hold receipt and evidence of zero model calls.'],
+ ['Establish intent','The course appears on 30 November in UTC. Which month should the service display?',['Ask the service owner for the intended calendar rule','Always use the database timezone','Ask another model to break the tie'],0,'The time conversion is testable. Which calendar the service promises is a business decision. Preserve the failing example while the owner clarifies it.','A dated acceptance example and the named owner.'],
+ ['Check the evidence','An agent reports a defect. The clean runner passes the same example. What happens next?',['Send the suggested patch to review','Close the issue as user error','Mark the claim unconfirmed and compare the environments'],2,'The observations disagree. Check the source revision, fixture, timezone and environment before making a claim. Inconclusive is a valid disposition.','Both results, the environment details and a question for the engineer.'],
+ ['Review the candidate','A reviewer approved build A. The integrated change produces build B. What carries forward?',['All approvals for the ticket','The intent, with affected evidence and approvals rechecked for B','The approval if the new diff is small'],1,'A recorded decision applies to the candidate it names. Reuse unchanged requirements, rerun affected checks and obtain the required authority for the new subject.','Build B digest and fresh decisions under the release policy.'],
+ ['Release safely','The new build is deployed with the change disabled. What proves it helped users?',['The deployment completed','The pull request was merged','Authorised exposure followed by service measures and checks for harm'],2,'Use a controlled rollout, observe the boundary cases and compare related support requests per 1,000 searches. Pause or recover on access or correctness regressions.','Exposure history, guardrail observations and an outcome review.'],
+ ['Improve the factory','A second service hits the same month-boundary problem. What should the factory do?',['Propose reusable boundary tests and try them on unseen cases','Silently rewrite every agent’s shared memory','Add all old transcripts to future prompts'],0,'Keep the fix reviewable. Test both defective and correct examples. Check extra review time. A service owner still decides which calendar rule applies.','A reviewed preset change with evaluation results and a rollback version.']
+];
+function question(i){
+ const c=cases[i];pressed('questions',i);
+ id('prompt').textContent=c[1];id('choices').replaceChildren();id('feedback').hidden=true;
+ id('phase').textContent=i<3?'Pilot · Read-only reproduction':'Future workflow · Additional authority required';
+ id('position').textContent='Decision '+(i+1)+' of '+cases.length;
+ c[2].forEach((label,k)=>button('choices',label,()=>{
+   pressed('choices',k);
+   const ok=k===c[3];
+   [...id('choices').children].forEach((b,n)=>b.classList.toggle('missed',n===k&&!ok));
+   id('feedback').hidden=false;id('feedback').classList.toggle('retry',!ok);
+   id('result').textContent=ok?'Recommended decision':'Consider this alternative';
+   id('why').textContent=(ok?'':c[2][c[3]]+'. ')+c[4];id('evidence').textContent='Evidence · '+c[5];
+ }));
+ id('next').textContent=i===cases.length-1?'Measure the effect →':'Next decision →';
+ id('next').onclick=()=>{if(i===cases.length-1){selectSection('measure');nav[2].focus()}else{question(i+1);id('choices').firstChild.focus()}};
+}
+cases.forEach((c,i)=>{const b=button('questions',c[0],()=>question(i));const s=document.createElement('span');s.className='index';s.textContent='0'+(i+1);b.prepend(s)});
+question(0);
+const params=[['Initial work',200,0,800,10,' min'],['Review time',260,0,800,10,' min'],['Rework and fallback',180,0,800,10,' min'],['Loaded hourly rate',90,30,300,5,''],['Extra operating cost',120,0,900,10,'']];
+const money=x=>(x<0?'−':'')+'A$'+Math.abs(x).toLocaleString('en-AU',{maximumFractionDigits:2});
+function paint(name,parts,max){
+ const el=id(name);el.replaceChildren();el.setAttribute('aria-hidden','true');
+ parts.forEach((v,i)=>{const seg=document.createElement('div');seg.className=['initial','review','rework'][i];seg.style.width=(v*100/max)+'%';el.appendChild(seg)});
+}
+function update(){
+ const values=params.map((p,i)=>{const v=Number(id('v'+i).value);id('o'+i).textContent=i<3?v+p[5]:money(v);return v});
+ const [work,review,rework,rate,cost]=values;
+ const total=work+review+rework,saved=800-total,net=saved*rate/60-cost,limit=800-work-rework-cost*60/rate;
+ const max=Math.max(total,800);
+ paint('ordinary',[600,100,100],max);paint('assisted',[work,review,rework],max);
+ id('total').textContent=total+' min';id('split').textContent=work+' initial · '+review+' review · '+rework+' rework';
+ id('saved').textContent=(Math.abs(saved)/20).toFixed(1)+' min';id('direction').textContent=saved<0?'Extra time per case':saved===0?'Change per case':'Time freed per case';
+ id('benefit').textContent=money(net);id('conclusion').textContent=net>0?'Time freed covers the extra cost':net===0?'The two approaches break even':'Extra cost exceeds the value of time freed';
+ id('threshold').textContent=limit<0?'Even zero review time would leave a shortfall. Check setup, rework and operating costs.':'At the current rates, the break-even point is '+Number(limit.toFixed(1))+' total review minutes for the assisted group. Keep the required quality checks in place.';
+}
+params.forEach((p,i)=>{
+ const label=document.createElement('label');label.className='slider';
+ label.innerHTML='<span class="row"><span>'+p[0]+'</span><output id="o'+i+'" for="v'+i+'"></output></span><input type="range" id="v'+i+'" min="'+p[2]+'" max="'+p[3]+'" step="'+p[4]+'" value="'+p[1]+'" aria-label="'+p[0]+(i<3?' in minutes':' in Australian dollars')+'">';
+ id('sliders').appendChild(label);id('v'+i).oninput=update;
+});
+id('reset').onclick=()=>{params.forEach((p,i)=>id('v'+i).value=p[1]);update()};
+update();
+</script>
+</html>

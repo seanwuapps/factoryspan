@@ -1,0 +1,32 @@
+// Generated from @cogs/contracts. Run pnpm run sdk:generate to update.
+import type {ClientOptions} from "openapi-fetch";
+import type {operations} from "./operations.js";
+export type {paths,operations} from "./operations.js";
+export declare function createSdk(options?: ClientOptions): {
+  session(): Promise<operations["session"]["responses"][200]["content"]["application/json"]>;
+  login(body: operations["login"]["requestBody"]["content"]["application/json"]): Promise<operations["login"]["responses"][200]["content"]["application/json"]>;
+  logout(body: operations["logout"]["requestBody"]["content"]["application/json"]): Promise<operations["logout"]["responses"][200]["content"]["application/json"]>;
+  state(): Promise<operations["state"]["responses"][200]["content"]["application/json"]>;
+  saveOrganisation(body: operations["saveOrganisation"]["requestBody"]["content"]["application/json"]): Promise<operations["saveOrganisation"]["responses"][200]["content"]["application/json"]>;
+  confirmInference(body: operations["confirmInference"]["requestBody"]["content"]["application/json"]): Promise<operations["confirmInference"]["responses"][200]["content"]["application/json"]>;
+  completeSetup(body: operations["completeSetup"]["requestBody"]["content"]["application/json"]): Promise<operations["completeSetup"]["responses"][200]["content"]["application/json"]>;
+  discoverHarnesses(body: operations["discoverHarnesses"]["requestBody"]["content"]["application/json"]): Promise<operations["discoverHarnesses"]["responses"][200]["content"]["application/json"]>;
+  codexStatus(body: operations["codexStatus"]["requestBody"]["content"]["application/json"]): Promise<operations["codexStatus"]["responses"][200]["content"]["application/json"]>;
+  saveInference(body: operations["saveInference"]["requestBody"]["content"]["application/json"]): Promise<operations["saveInference"]["responses"][200]["content"]["application/json"]>;
+  testInference(body: operations["testInference"]["requestBody"]["content"]["application/json"]): Promise<operations["testInference"]["responses"][200]["content"]["application/json"]>;
+  streamTestInference(body: operations["testInference"]["requestBody"]["content"]["application/json"], signal?: AbortSignal): AsyncIterable<operations["testInference"]["responses"][200]["content"]["application/x-ndjson"]>;
+  removeInference(body: operations["removeInference"]["requestBody"]["content"]["application/json"]): Promise<operations["removeInference"]["responses"][200]["content"]["application/json"]>;
+  deployment(revision: string): Promise<operations["deployment"]["responses"][200]["content"]["application/json"]>;
+  repositoryAccounts(): Promise<operations["repositoryAccounts"]["responses"][200]["content"]["application/json"]>;
+  startRepositoryAuth(body: operations["startRepositoryAuth"]["requestBody"]["content"]["application/json"]): Promise<operations["startRepositoryAuth"]["responses"][200]["content"]["application/json"]>;
+  finishRepositoryAuth(body: operations["finishRepositoryAuth"]["requestBody"]["content"]["application/json"]): Promise<operations["finishRepositoryAuth"]["responses"][200]["content"]["application/json"]>;
+  disconnectRepository(body: operations["disconnectRepository"]["requestBody"]["content"]["application/json"]): Promise<operations["disconnectRepository"]["responses"][200]["content"]["application/json"]>;
+  listRepositories(body: operations["listRepositories"]["requestBody"]["content"]["application/json"]): Promise<operations["listRepositories"]["responses"][200]["content"]["application/json"]>;
+  testRepository(body: operations["testRepository"]["requestBody"]["content"]["application/json"]): Promise<operations["testRepository"]["responses"][200]["content"]["application/json"]>;
+  testConnection(body: operations["testConnection"]["requestBody"]["content"]["application/json"]): Promise<operations["testConnection"]["responses"][200]["content"]["application/json"]>;
+  saveProject(body: operations["saveProject"]["requestBody"]["content"]["application/json"]): Promise<operations["saveProject"]["responses"][200]["content"]["application/json"]>;
+  deploy(body: operations["deploy"]["requestBody"]["content"]["application/json"]): Promise<operations["deploy"]["responses"][200]["content"]["application/json"]>;
+  retryDelivery(body: operations["retryDelivery"]["requestBody"]["content"]["application/json"]): Promise<operations["retryDelivery"]["responses"][200]["content"]["application/json"]>;
+  simulate(body: operations["simulate"]["requestBody"]["content"]["application/json"]): Promise<operations["simulate"]["responses"][200]["content"]["application/json"]>;
+  decide(body: operations["decide"]["requestBody"]["content"]["application/json"]): Promise<operations["decide"]["responses"][200]["content"]["application/json"]>;
+};

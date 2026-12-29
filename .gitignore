@@ -3,6 +3,10 @@
 !.env.example
 node_modules/
 dist/
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
+docs/.vitepress/cache/
+docs/.vitepress/site/
+.cogs/
+*.sqlite*
+*.log
+*.dump
+*.tar.gpg

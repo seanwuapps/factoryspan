@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/
+!apps/**
+!packages/
+!packages/**
+!scripts/
+!scripts/**
+**/node_modules
+**/dist
+**/.env*
+**/*.key
+**/*.sqlite*

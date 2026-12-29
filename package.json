@@ -1,31 +1,58 @@
 {
-  "name": "spinningcogs",
+  "name": "spinning-cogs",
   "version": "0.1.0",
   "private": true,
-  "description": "The SpinningCogs software delivery engine",
   "type": "module",
   "engines": {
-    "node": ">=24.2.0"
+    "node": ">=24.13"
   },
-  "bin": {
-    "spinningcogs": "./bin/spinningcogs.mjs",
-    "factoryspan": "./bin/factoryspan.mjs"
-  },
-  "files": [
-    "bin/",
-    "dist/",
-    "templates/",
-    ".env.example"
-  ],
+  "packageManager": "pnpm@11.3.0",
   "scripts": {
-    "start": "node bin/spinningcogs.mjs serve",
-    "test": "node --test",
-    "typecheck": "tsc",
-    "build": "tsc --noEmit false",
-    "prepack": "npm run build"
+    "dev": "sh scripts/dev.sh",
+    "dev:db:stop": "docker compose --env-file /dev/null -p spinning-cogs-dev -f compose.dev.yaml stop db",
+    "build": "pnpm --filter @cogs/web run build",
+    "start": "node apps/api/server.js",
+    "test": "node tests/run.js",
+    "test:codex": "node tests/run.js --codex",
+    "typecheck": "pnpm --filter @cogs/api run typecheck && tsc -p tests/tsconfig.json",
+    "wiki:search": "node scripts/wiki.js search",
+    "wiki:check": "node scripts/wiki.js check",
+    "wiki:refresh": "node scripts/wiki.js refresh",
+    "wiki:watch": "node scripts/wiki.js watch",
+    "wiki:dev": "vitepress dev docs --host 127.0.0.1 --port 5174",
+    "wiki:build": "vitepress build docs",
+    "wiki:preview": "vitepress preview docs --host 127.0.0.1 --port 5174",
+    "check": "pnpm run wiki:check && pnpm run typecheck && pnpm run sdk:check && pnpm test && pnpm run build",
+    "worker": "node apps/api/worker.js",
+    "db:up": "sh scripts/dev-db.sh",
+    "db:generate": "pnpm --filter @cogs/database run generate",
+    "db:migrate": "node scripts/migrate.js",
+    "db:import": "node scripts/import.js",
+    "sdk:generate": "pnpm --filter @cogs/contracts run generate",
+    "sdk:check": "pnpm --filter @cogs/contracts run generate --check",
+    "test:compose": "docker compose build api && node tests/compose.js"
+  },
+  "dependencies": {
+    "@cogs/connectors": "workspace:*",
+    "@cogs/database": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "typescript": "~5.9.3"
+    "@cogs/contracts": "workspace:*",
+    "@cogs/factory": "workspace:*",
+    "@cogs/sdk": "workspace:*",
+    "@hono/node-server": "^2.2.0",
+    "@lucide/vue": "^1.96.0",
+    "@types/node": "^24.19.5",
+    "concurrently": "^9.2.1",
+    "github-slugger": "2.0.0",
+    "hono": "^5.0.5",
+    "markdown-it": "15.2.1",
+    "mermaid": "^11.17.2",
+    "minisearch": "7.3.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.3",
+    "vitepress": "^1.6.4",
+    "vue": "^3.5.48",
+    "yaml": "^2.8.1"
   }
 }

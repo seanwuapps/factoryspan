@@ -1,0 +1,19 @@
+name: spinning-cogs-dev
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .cogs/dev/postgres.env
+    environment:
+      POSTGRES_DB: cogs
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports: ["127.0.0.1:55439:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init-db.sh:/docker-entrypoint-initdb.d/01-cogs.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cogs", "-d", "cogs"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Spinning Cogs Wiki"
+  short_description: "Search, update and check the Spinning Cogs wiki"
+  default_prompt: "Use $cogs-wiki to review changed sources and refresh the affected wiki pages."

@@ -1,0 +1,20 @@
+{
+  "name": "@cogs/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./providers": "./providers.js"
+  },
+  "dependencies": {
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.10.1",
+    "@apidevtools/swagger-parser": "^12.1.0"
+  },
+  "scripts": {
+    "generate": "node generate.js"
+  }
+}

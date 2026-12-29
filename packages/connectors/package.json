@@ -1,0 +1,17 @@
+{
+  "name": "@cogs/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@cogs/contracts": "workspace:*",
+    "@openai/codex": "0.180.0",
+    "@supabase/supabase-js": "^2.90.0",
+    "ai": "^7.1.20",
+    "ipaddr.js": "^2.5.0",
+    "undici": "^8.14.1",
+    "zod": "^4.6.7"
+  },
+  "exports": "./index.js"
+}

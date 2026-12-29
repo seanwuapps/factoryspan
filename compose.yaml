@@ -1,0 +1,85 @@
+name: spinning-cogs
+x-runtime: &runtime
+  image: spinning-cogs-pilot:local
+  build: .
+  user: "${COGS_UID:-1000}:${COGS_GID:-1000}"
+  env_file: .cogs/runtime.env
+  environment: &pg
+    PGHOST: db
+    PGPORT: "5432"
+    COGS_LOG_PROVIDER: "${COGS_LOG_PROVIDER:-console}"
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file: .cogs/postgres.env
+    environment:
+      POSTGRES_DB: cogs
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init-db.sh:/docker-entrypoint-initdb.d/01-cogs.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "cogs", "-d", "cogs"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *runtime
+    command: ["node", "scripts/migrate.js"]
+    volumes:
+      - ./.cogs/logs:/app/.cogs/logs
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    <<: *runtime
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    environment:
+      <<: *pg
+      HOST: 0.0.0.0
+      ENABLE_DEMO: "false"
+      SERVE_CONSOLE: "${SERVE_CONSOLE:-true}"
+      AUTH_PROVIDER: "${AUTH_PROVIDER:-local}"
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_PUBLISHABLE_KEY: "${SUPABASE_PUBLISHABLE_KEY:-}"
+      SUPABASE_ADMIN_ID: "${SUPABASE_ADMIN_ID:-}"
+      PUBLIC_URL: "${PUBLIC_URL:-}"
+      COGS_GITHUB_APP_SLUG: "${COGS_GITHUB_APP_SLUG:-}"
+      COGS_GITHUB_CLIENT_ID: "${COGS_GITHUB_CLIENT_ID:-}"
+      COGS_GITHUB_CLIENT_SECRET: "${COGS_GITHUB_CLIENT_SECRET:-}"
+      COGS_GITLAB_CLIENT_ID: "${COGS_GITLAB_CLIENT_ID:-}"
+      COGS_GITLAB_CLIENT_SECRET: "${COGS_GITLAB_CLIENT_SECRET:-}"
+      HOOK_ORIGIN: "${HOOK_ORIGIN:-}"
+      COGS_MASTER_KEY: "${COGS_MASTER_KEY:-}"
+    ports: ["127.0.0.1:${CONSOLE_PORT:-3491}:3490"]
+    volumes:
+      - ./.cogs/factories:/app/.cogs/factories
+      - ./.cogs/logs:/app/.cogs/logs
+      - ./.cogs/master.key:/app/.cogs/master.key:ro
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3490/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+  worker:
+    <<: *runtime
+    environment:
+      <<: *pg
+      COGS_MASTER_KEY: "${COGS_MASTER_KEY:-}"
+    volumes:
+      - ./.cogs/logs:/app/.cogs/logs
+      - ./.cogs/master.key:/app/.cogs/master.key:ro
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    command: ["node","apps/api/worker.js"]
+volumes:
+  pgdata:
+    external: true
+    name: "${COGS_VOLUME:-spinning-cogs-postgres}"

@@ -1,0 +1,24 @@
+{
+  "name": "@cogs/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cogs/connectors": "workspace:*",
+    "@cogs/contracts": "workspace:*",
+    "@cogs/database": "workspace:*",
+    "@cogs/factory": "workspace:*",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.5",
+    "hono-rate-limiter": "^0.5.5",
+    "swagger-ui-dist": "^5.29.0"
+  },
+  "scripts": {
+    "dev": "node --watch server.js",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "~5.9.3"
+  }
+}

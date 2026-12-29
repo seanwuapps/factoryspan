@@ -1,0 +1,18 @@
+{
+  "name": "@cogs/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.4",
+    "@types/pg": "^8.15.5"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate"
+  }
+}

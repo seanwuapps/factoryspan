@@ -1,0 +1,5 @@
+{
+  "extends": "../apps/api/tsconfig.json",
+  "include": ["sdk.ts"],
+  "compilerOptions": { "skipLibCheck": false }
+}

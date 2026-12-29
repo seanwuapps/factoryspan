@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+psql -v ON_ERROR_STOP=1 --username postgres --dbname cogs <<'SQL'
+\getenv pass COGS_DB_PASSWORD
+CREATE ROLE cogs LOGIN PASSWORD :'pass' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+ALTER DATABASE cogs OWNER TO cogs;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+SQL

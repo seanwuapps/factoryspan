@@ -1,0 +1,21 @@
+# Optional adapter for an existing cloudflared origin of http://localhost:3491.
+services:
+  api:
+    environment:
+      TUNNEL_HOST: "${TUNNEL_HOST:?Set the public hostname}"
+    volumes:
+      - ./.cogs/socket:/run/cogs
+      - ./.cogs/tunnel-password:/run/secrets/tunnel-password:ro
+  relay:
+    image: spinning-cogs-pilot:local
+    user: "${COGS_UID:-1000}:${COGS_GID:-1000}"
+    network_mode: "container:${TUNNEL_CONTAINER:?Set the existing connector name}"
+    command: ["node", "scripts/tunnel.js"]
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes:
+      - ./.cogs/socket:/run/cogs:ro
+    depends_on:
+      api: { condition: service_healthy }

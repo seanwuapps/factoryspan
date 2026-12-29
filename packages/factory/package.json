@@ -1,0 +1,12 @@
+{
+  "name": "@cogs/factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "yaml": "^2.8.1",
+    "ajv": "^8.17.1",
+    "@cogs/contracts": "workspace:*"
+  },
+  "exports": "./index.js"
+}
